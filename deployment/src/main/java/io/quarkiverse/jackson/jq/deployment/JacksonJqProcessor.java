@@ -49,9 +49,8 @@ class JacksonJqProcessor {
 
         String version = config.functions().version().toString();
         List<String> excludes = List.copyOf(config.functions().excludes().orElse(List.of()));
-
         serviceRegistrar.forService(EnvironmentBuilderFactory.class, "environment-builder-factory")
-                .atPhase(Phase.STATIC_INIT)
+                .atPhase(Phase.INIT)
                 .onStart((startContext) -> new EnvironmentBuilderFactory(version, excludes));
 
         syntheticBeansBuildItemProducer.produce(SyntheticBeanBuildItem.configure(EnvironmentBuilderFactory.class)

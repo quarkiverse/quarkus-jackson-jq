@@ -18,6 +18,8 @@ package io.quarkiverse.jackson.jq.it;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
@@ -157,6 +159,38 @@ public class ParserResource {
         ArrayNode answer = mapper.createArrayNode();
         allFunctions.forEach(answer::add);
         return answer;
+    }
+
+    @Path("/verify-customizers")
+    @POST
+    public List<JsonNode> verifyCustomizers(String rawValue) throws JsonQueryException {
+        AtomicBoolean jsonQueryModuleWasRegistered = new AtomicBoolean();
+        AtomicBoolean customTagModuleWasRegistered = new AtomicBoolean();
+
+        mapper.registeredModules().stream().forEach(jacksonModule -> {
+            if ("JsonQuery".equals(jacksonModule.getModuleName())) {
+                jsonQueryModuleWasRegistered.set(true);
+            }
+            if ("CustomTagModule".equals(jacksonModule.getModuleName())) {
+                customTagModuleWasRegistered.set(true);
+            }
+        });
+        // ensure the modules were properly registered.
+        if (!jsonQueryModuleWasRegistered.get()) {
+            throw new IllegalStateException("JsonQuery module was not registered");
+        }
+        if (!customTagModuleWasRegistered.get()) {
+            throw new IllegalStateException("CustomTagModule was not registered");
+        }
+
+        CustomTagModuleCustomizer.TaggedValue taggedValue = new CustomTagModuleCustomizer.TaggedValue("custom-tag",
+                rawValue);
+
+        Map<String, Object> payload = Map.of("input", taggedValue);
+        JsonNode inputNode = mapper.valueToTree(payload);
+        // ensure jackson-jq did work accordingly
+        JsonQuery<JsonNode> query = environment.compile(("{\"rawValueNormalized\": .input.normalized}"));
+        return query.apply(inputNode);
     }
 
     private @NonNull List<String> collectJqFunctions() {
