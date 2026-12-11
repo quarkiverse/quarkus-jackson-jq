@@ -16,7 +16,6 @@ import net.thisptr.jackson.jq.v2.core.module.ModuleLoader;
 import net.thisptr.jackson.jq.v2.core.module.loaders.ClassPathModuleLoader;
 import net.thisptr.jackson.jq.v2.json.impl.jackson3.Jackson3JsonProvider;
 import net.thisptr.jackson.jq.v2.spi.version.Version;
-import tools.jackson.databind.JacksonModule;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -60,21 +59,6 @@ public class EnvironmentBuilderFactory {
             // should never happen, since quarkus-jackson is present.
             throw new IllegalStateException("Failed to get Quarkus provided JsonMapper");
         }
-        List<String> names = this.mapper.registeredModules().stream().map(JacksonModule::getModuleName).toList();
-        if (names.size() != 3) {
-            throw new RuntimeException("MALO");
-        }
-
-        if (!names.contains("JsonQuery")) {
-            throw new RuntimeException("MALO JsonQuery");
-        }
-        if (!names.contains("CustomTagModule")) {
-            throw new RuntimeException("MALO CustomTagModule");
-        }
-        if (!names.contains("VertxTypes")) {
-            throw new RuntimeException("MALO VertxTypes");
-        }
-
         FunctionFilter filter = FunctionFilter.denyNames(new HashSet<>(excludes));
         ClassLoader classLoader = Thread.currentThread().getContextClassLoader();
         // The loaders of this environment are reused by all the builders. The builder memoizes the function loaders
