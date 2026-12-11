@@ -45,6 +45,56 @@ public class JacksonJqResource {
 }
 ```
 
+The injected `Environment` is a single instance shared by the whole application, configured by this extension (the jq
+version, the excluded functions and the [extra modules](#jackson-jq-extra-modules)). It is meant for the cases where the
+expressions are self-contained and do not need any value, other than the input document, provided by your application.
+Such expressions can use all the jq functions and operators, and they can also use variables, as long as they are
+defined by the expression itself, for example:
+
+```jq
+. as $order | $order.items | map(.price * $order.discount) | add
+```
+
+```jq
+reduce .[] as $item (0; . + $item.amount)
+```
+
+What this `Environment` does not have are variables and constants defined **outside** the expression, i.e. values that
+are given by your application and are available to every expression, like `$tenant` or `$currency`. An expression
+that references one of them, for example `.amount * $rate`, is rejected with a `JsonQueryException` because that
+variable is not defined. To support such cases you must create a customized environment with the
+`EnvironmentBuilderFactory`, as explained in the next section.
+
+### Customizing the Environment
+
+For more elaborate expressions that need predefined variables or constants, or your own functions or modules, do not use
+the injected `Environment`. Inject the `EnvironmentBuilderFactory` instead and create your own customized
+`Environment` with it. Every call to `newBuilder()` returns a new jackson-jq
+[`EnvironmentBuilder`](https://github.com/eiiches/jackson-jq/blob/develop/2.x/examples/MinimalTest.java) that already
+includes everything this extension provides (the configured jq version, the excluded functions, the extra modules and
+the functions found in the classpath), so you only have to add what you need and build it:
+
+```java
+@ApplicationScoped
+public class MyJqService {
+
+    private final Environment<JsonNode> environment;
+
+    MyJqService(EnvironmentBuilderFactory environmentBuilderFactory, ObjectMapper mapper) {
+        this.environment = environmentBuilderFactory.newBuilder()
+                .defineConstant("tenant", mapper.createObjectNode().stringNode("acme"))
+                .build();
+    }
+
+    public List<JsonNode> evaluate(String expression, JsonNode document) throws JsonQueryException {
+        return environment.compile(expression).apply(document);
+    }
+}
+```
+
+The builders are independent: what is added to one of them is not visible in the others, nor in the injected
+`Environment`. The built `Environment` can be kept and reused.
+
 ## Jackson Jq Extra Modules
 
 By default, this extension already includes the following extra modules, so there is no need to add them to your project.

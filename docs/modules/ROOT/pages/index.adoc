@@ -16,6 +16,33 @@ In your `pom.xml` file, add:
 </dependency>
 ----
 
+== Usage
+
+The extension provides the following beans:
+
+* `Environment<JsonNode>`: a ready to use jackson-jq `Environment`, shared by the whole application and configured by the extension.
+It is meant for expressions that do not need any value, other than the input document, provided by your application.
+Such expressions can use all the jq functions and operators, and can use variables as long as they are defined by the expression itself, e.g. `. as $order | $order.total` or `reduce .[] as $item (0; . + $item.amount)`.
+It does not have variables or constants defined outside the expression, such as `$tenant`: an expression that references one is rejected with a `JsonQueryException`.
+To support such cases you must create a customized environment with the `EnvironmentBuilderFactory`.
+* `EnvironmentBuilderFactory`: creates, with `newBuilder()`, `EnvironmentBuilder<JsonNode>` instances that already include everything the extension provides.
+Use it for the more elaborate expressions that need predefined variables or constants, or your own functions or modules: build your own customized `Environment` with it instead of using the injected one.
+
+[source,java]
+----
+@Inject
+Environment<JsonNode> environment;
+
+@Inject
+EnvironmentBuilderFactory environmentBuilderFactory;
+
+Environment<JsonNode> custom = environmentBuilderFactory.newBuilder()
+        .defineConstant("tenant", tenantNode)
+        .build();
+----
+
+The builders are independent: what is added to one of them is not visible in the others, nor in the injected `Environment`.
+
 [[extension-configuration-reference]]
 == Extension Configuration Reference
 
