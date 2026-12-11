@@ -1,6 +1,7 @@
 package io.quarkiverse.jackson.jq.it;
 
 import static io.restassured.RestAssured.given;
+import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
 
 import org.junit.jupiter.api.Test;
@@ -76,5 +77,21 @@ class JacksonJqParseTest {
                 .then()
                 .statusCode(200)
                 .body(is("[[{\"age\":2},{\"age\":10},{\"age\":12}]]"));
+    }
+
+    @Test
+    void verifyCustomizersAndReturnUppercasedTag() {
+        String rawTagValue = "quarkusJacksonJq";
+
+        given()
+                .contentType(ContentType.JSON)
+                .accept(ContentType.JSON)
+                .body(rawTagValue)
+                .when()
+                .post("/jq/verify-customizers")
+                .then()
+                .statusCode(200)
+                .body("size()", equalTo(1))
+                .body("[0].rawValueNormalized", equalTo("QUARKUSJACKSONJQ"));
     }
 }

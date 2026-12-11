@@ -6,6 +6,8 @@ import java.util.List;
 import io.quarkiverse.jackson.jq.internal.FilteringFunctionLoader;
 import io.quarkiverse.jackson.jq.internal.FilteringModuleLoader;
 import io.quarkiverse.jackson.jq.internal.FunctionFilter;
+import io.quarkus.arc.Arc;
+import io.quarkus.arc.InstanceHandle;
 import net.thisptr.jackson.jq.v2.core.Environment;
 import net.thisptr.jackson.jq.v2.core.EnvironmentBuilder;
 import net.thisptr.jackson.jq.v2.core.function.FunctionLoader;
@@ -15,6 +17,7 @@ import net.thisptr.jackson.jq.v2.core.module.loaders.ClassPathModuleLoader;
 import net.thisptr.jackson.jq.v2.json.impl.jackson3.Jackson3JsonProvider;
 import net.thisptr.jackson.jq.v2.spi.version.Version;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Creates {@link EnvironmentBuilder}s that are already configured with everything the extension provides: the
@@ -38,6 +41,7 @@ public class EnvironmentBuilderFactory {
     private final Version jqVersion;
     private final List<FunctionLoader> functionLoaders;
     private final List<ModuleLoader<JsonNode>> moduleLoaders;
+    private final JsonMapper mapper;
 
     /**
      * Finds the functions and the modules in the classpath of the current thread, excluding the functions with the
@@ -48,12 +52,19 @@ public class EnvironmentBuilderFactory {
      */
     public EnvironmentBuilderFactory(String version, List<String> excludes) {
         this.jqVersion = Version.valueOf(version);
+        try (InstanceHandle<JsonMapper> handle = Arc.container().instance(JsonMapper.class)) {
+            this.mapper = handle.get();
+        }
+        if (this.mapper == null) {
+            // should never happen, since quarkus-jackson is present.
+            throw new IllegalStateException("Failed to get Quarkus provided JsonMapper");
+        }
         FunctionFilter filter = FunctionFilter.denyNames(new HashSet<>(excludes));
         ClassLoader classLoader = Thread.currentThread().getContextClassLoader();
         // The loaders of this environment are reused by all the builders. The builder memoizes the function loaders
         // it is given, and Environment#getFunctionLoaders() returns them already memoized.
         Environment<JsonNode> template = EnvironmentBuilder
-                .withDefaultLoaders(Jackson3JsonProvider.getInstance(), jqVersion)
+                .withDefaultLoaders(new Jackson3JsonProvider(mapper), jqVersion)
                 .clearModuleLoaders()
                 .clearFunctionLoaders()
                 .addFunctionLoader(new FilteringFunctionLoader(new ClassPathFunctionLoader(classLoader), filter))
@@ -70,7 +81,7 @@ public class EnvironmentBuilderFactory {
      */
     public EnvironmentBuilder<JsonNode> newBuilder() {
         EnvironmentBuilder<JsonNode> builder = EnvironmentBuilder
-                .withDefaultLoaders(Jackson3JsonProvider.getInstance(), jqVersion)
+                .withDefaultLoaders(new Jackson3JsonProvider(mapper), jqVersion)
                 .clearModuleLoaders()
                 .clearFunctionLoaders();
         functionLoaders.forEach(builder::addFunctionLoader);
