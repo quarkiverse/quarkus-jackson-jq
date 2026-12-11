@@ -43,16 +43,6 @@ Environment<JsonNode> custom = environmentBuilderFactory.newBuilder()
 
 The builders are independent: what is added to one of them is not visible in the others, nor in the injected `Environment`.
 
-[IMPORTANT]
-.Breaking change: `EnvironmentSupplier` was removed
-====
-The `io.quarkiverse.jackson.jq.EnvironmentSupplier` bean, which was available in the development builds of the `main` branch (the Quarkus 4 and Jackson Jq 2.x.x line) and returned the `Environment` with `environmentSupplier.get()`, has been removed.
-Applications that inject it will no longer compile or start.
-
-* If you only used it to run expressions, inject the `Environment<JsonNode>` directly. It is the same single shared instance that the supplier returned.
-* If you need to customize the `Environment`, e.g. to add variables, constants, functions or modules, inject the `EnvironmentBuilderFactory` and create your own.
-====
-
 [[extension-configuration-reference]]
 == Extension Configuration Reference
 

@@ -230,31 +230,6 @@ The function will then be available to any jq expression i.e.
 Custom functions annotated with `@JqFunction` must be migrated to `@FunctionRegistration`.
 See the `myGreet` function in the [Adding Custom functions](#adding-custom-functions) section for an example of the new style.
 
-### Breaking change: `EnvironmentSupplier` was removed
-
-The `io.quarkiverse.jackson.jq.EnvironmentSupplier` bean, which was available in the development builds of the `main`
-branch (the Quarkus 4 and Jackson Jq 2.x.x line) and returned the `Environment` with `environmentSupplier.get()`,
-**was removed**. This is a breaking change: applications that inject it will no longer compile or start. Migrate them as
-follows:
-
-* If you only used `environmentSupplier.get()` to run expressions, inject the `Environment<JsonNode>` directly. It is the
-  same single shared instance that the supplier returned:
-
-  ```java
-  // Before
-  @Inject
-  EnvironmentSupplier environmentSupplier;
-  ... environmentSupplier.get().compile(expression) ...
-
-  // After
-  @Inject
-  Environment<JsonNode> environment;
-  ... environment.compile(expression) ...
-  ```
-
-* If you need to customize the `Environment`, e.g. to add variables, constants, functions or modules, inject the
-  `EnvironmentBuilderFactory` and create your own, see [Customizing the Environment](#customizing-the-environment).
-
 ## Considerations
 
 Underneath, this extension uses `jackson-jq`, so the
