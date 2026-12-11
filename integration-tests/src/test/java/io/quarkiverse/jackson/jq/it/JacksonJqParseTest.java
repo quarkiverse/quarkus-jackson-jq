@@ -29,6 +29,25 @@ class JacksonJqParseTest {
                 .body(is("[\"1-2-3-4-5-6\"]"));
     }
 
+    /**
+     * The injected Environment admits variables defined by the expression itself.
+     */
+    @Test
+    public void expressionDefinedVariablesTest() {
+        final ObjectMapper objectMapper = new ObjectMapper();
+        final Document doc = new Document();
+        doc.setDocument(objectMapper.readTree("{\"items\":[{\"amount\":1},{\"amount\":2}],\"discount\":10}"));
+        doc.setExpression(". as $order | reduce $order.items[] as $item (0; . + $item.amount) - $order.discount");
+
+        given().when()
+                .contentType(ContentType.JSON)
+                .body(objectMapper.writeValueAsString(doc))
+                .post("/jq/parse")
+                .then()
+                .statusCode(200)
+                .body(is("[-7]"));
+    }
+
     // see https://github.com/quarkiverse/quarkus-jackson-jq/issues/14
     @Test
     public void sortByTest() {

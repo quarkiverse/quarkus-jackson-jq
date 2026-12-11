@@ -29,7 +29,7 @@ import jakarta.ws.rs.core.MediaType;
 
 import org.jspecify.annotations.NonNull;
 
-import io.quarkiverse.jackson.jq.EnvironmentSupplier;
+import io.quarkiverse.jackson.jq.EnvironmentBuilderFactory;
 import net.thisptr.jackson.jq.v2.core.Environment;
 import net.thisptr.jackson.jq.v2.core.JsonQuery;
 import net.thisptr.jackson.jq.v2.spi.exception.JsonQueryException;
@@ -39,8 +39,8 @@ import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * Test resource that evaluates jq expressions with the {@link Environment} created by the extension, and lists the
- * functions available in it.
+ * Test resource that evaluates jq expressions with the {@link Environment} and the {@link EnvironmentBuilderFactory}
+ * provided by the extension, and lists the functions available in them.
  */
 @Path("/jq")
 @Produces(MediaType.APPLICATION_JSON)
@@ -48,7 +48,7 @@ import tools.jackson.databind.node.ObjectNode;
 public class ParserResource {
 
     @Inject
-    EnvironmentSupplier environmentSupplier;
+    EnvironmentBuilderFactory environmentBuilderFactory;
 
     @Inject
     Environment<JsonNode> environment;
@@ -57,21 +57,54 @@ public class ParserResource {
     ObjectMapper mapper;
 
     /**
-     * Auxiliary endpoint to check if both environment injection alternatives work.
+     * Auxiliary endpoint to check if both environment alternatives work: the injected {@link Environment}, and an
+     * {@link Environment} built with the {@link EnvironmentBuilderFactory}.
      */
     @Path("/check-environment")
     @GET
     public JsonNode checkEnvironmentInjection() {
         ObjectNode result = mapper.createObjectNode();
-        List<JsonNode> environmentSupplierResult = environmentSupplier.get().compile("contains(\"b\")")
+        List<JsonNode> environmentBuilderFactoryResult = environmentBuilderFactory.newBuilder().build()
+                .compile("contains(\"b\")")
                 .apply(mapper.createObjectNode().stringNode("abc"));
         List<JsonNode> environmentResult = environment.compile("contains(\"b\")")
                 .apply(mapper.createObjectNode().stringNode("abc"));
 
-        result.put("environmentSupplierResult",
-                environmentSupplierResult.isEmpty() ? null : environmentSupplierResult.getFirst().asBoolean());
+        result.put("environmentBuilderFactoryResult",
+                environmentBuilderFactoryResult.isEmpty() ? null : environmentBuilderFactoryResult.getFirst().asBoolean());
         result.put("environmentResult", environmentResult.isEmpty() ? null : environmentResult.getFirst().asBoolean());
         return result;
+    }
+
+    /**
+     * Auxiliary endpoint to check that the builders created by the {@link EnvironmentBuilderFactory} can be customized
+     * independently: a constant defined in one of them is not visible in other builders, nor in the injected
+     * {@link Environment}.
+     *
+     * @return the result of evaluating {@code $name} in the customized environment, and whether doing it in other
+     *         environments failed.
+     */
+    @Path("/custom-builder")
+    @GET
+    public JsonNode customBuilder() {
+        Environment<JsonNode> custom = environmentBuilderFactory.newBuilder()
+                .defineConstant("name", mapper.createObjectNode().stringNode("custom"))
+                .build();
+        ObjectNode result = mapper.createObjectNode();
+        List<JsonNode> customResult = custom.compile("$name").apply(mapper.createObjectNode().nullNode());
+        result.put("customResult", customResult.isEmpty() ? null : customResult.getFirst().asString());
+        result.put("otherBuilderFails", fails(environmentBuilderFactory.newBuilder().build()));
+        result.put("injectedEnvironmentFails", fails(environment));
+        return result;
+    }
+
+    private static boolean fails(Environment<JsonNode> env) {
+        try {
+            env.compile("$name");
+            return false;
+        } catch (JsonQueryException e) {
+            return true;
+        }
     }
 
     /**
@@ -82,7 +115,7 @@ public class ParserResource {
     @Path("/parse")
     @POST
     public List<JsonNode> parse(final Document document) throws JsonQueryException {
-        final JsonQuery<JsonNode> query = environmentSupplier.get().compile(document.getExpression());
+        final JsonQuery<JsonNode> query = environment.compile(document.getExpression());
         List<JsonNode> out = new ArrayList<>();
         query.apply(document.getDocument(), out::add);
         return out;
@@ -134,9 +167,8 @@ public class ParserResource {
     }
 
     private @NonNull List<String> collectFunctions() {
-        return environmentSupplier.get().getFunctionLoaders().stream()
-                .flatMap(functionLoader -> functionLoader.getFunctions(environmentSupplier.get().getJqVersion()).entrySet()
-                        .stream())
+        return environment.getFunctionLoaders().stream()
+                .flatMap(functionLoader -> functionLoader.getFunctions(environment.getJqVersion()).entrySet().stream())
                 .map(entry -> entry.getKey().name() + "/" + entry.getKey().arity())
                 .sorted().toList();
     }

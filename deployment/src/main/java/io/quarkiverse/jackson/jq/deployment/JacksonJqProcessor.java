@@ -4,9 +4,8 @@ import java.util.List;
 
 import jakarta.inject.Singleton;
 
+import io.quarkiverse.jackson.jq.EnvironmentBuilderFactory;
 import io.quarkiverse.jackson.jq.EnvironmentProducer;
-import io.quarkiverse.jackson.jq.EnvironmentSupplier;
-import io.quarkiverse.jackson.jq.internal.JacksonJqEnvironmentCreator;
 import io.quarkus.arc.deployment.AdditionalBeanBuildItem;
 import io.quarkus.arc.deployment.SyntheticBeanBuildItem;
 import io.quarkus.arc.deployment.UnremovableBeanBuildItem;
@@ -20,7 +19,6 @@ import net.thisptr.jackson.jq.v2.core.Environment;
 import net.thisptr.jackson.jq.v2.spi.Function;
 import net.thisptr.jackson.jq.v2.spi.JqLibrary;
 import net.thisptr.jackson.jq.v2.spi.module.Module;
-import tools.jackson.databind.JsonNode;
 
 /**
  * Build steps of the jackson-jq extension.
@@ -34,12 +32,12 @@ class JacksonJqProcessor {
     }
 
     /**
-     * Registers the jq {@code Environment} as a bean. The environment is created during the static init phase, using
-     * the configured jq version and excluded functions, and held by a synthetic {@code EnvironmentSupplier} bean. The
-     * {@code EnvironmentProducer} exposes it as an injectable {@code Environment<JsonNode>}.
+     * Registers the {@code EnvironmentBuilderFactory} as a bean. The factory is created during the static init phase,
+     * using the configured jq version and excluded functions. The {@code EnvironmentProducer} uses it to expose an
+     * injectable {@code Environment<JsonNode>}.
      */
     @BuildStep
-    void quarkusEnvironmentBean(
+    void environmentBuilderFactoryBean(
             JacksonJqConfig config,
             BuildProducer<SyntheticBeanBuildItem> syntheticBeansBuildItemProducer,
             BuildProducer<AdditionalBeanBuildItem> additionalBeans,
@@ -47,15 +45,12 @@ class JacksonJqProcessor {
 
         String version = config.functions().version().toString();
         List<String> excludes = List.copyOf(config.functions().excludes().orElse(List.of()));
-        serviceRegistrar.forService(EnvironmentSupplier.class, "environment-supplier")
+        serviceRegistrar.forService(EnvironmentBuilderFactory.class, "environment-builder-factory")
                 .atPhase(Phase.STATIC_INIT)
-                .onStart((startContext) -> {
-                    Environment<JsonNode> env = JacksonJqEnvironmentCreator.createEnvironment(version, excludes);
-                    return new EnvironmentSupplier(env);
-                });
+                .onStart((startContext) -> new EnvironmentBuilderFactory(version, excludes));
 
-        syntheticBeansBuildItemProducer.produce(SyntheticBeanBuildItem.configure(EnvironmentSupplier.class)
-                .serviceValue(EnvironmentSupplier.class, "environment-supplier")
+        syntheticBeansBuildItemProducer.produce(SyntheticBeanBuildItem.configure(EnvironmentBuilderFactory.class)
+                .serviceValue(EnvironmentBuilderFactory.class, "environment-builder-factory")
                 .scope(Singleton.class)
                 .done());
 
@@ -63,11 +58,12 @@ class JacksonJqProcessor {
     }
 
     /**
-     * Keeps the {@code Environment} bean even if the application does not inject it by type.
+     * Keeps the {@code Environment} and {@code EnvironmentBuilderFactory} beans even if the application does not
+     * inject them by type.
      */
     @BuildStep
     UnremovableBeanBuildItem unremovableBeans() {
-        return UnremovableBeanBuildItem.beanTypes(Environment.class);
+        return UnremovableBeanBuildItem.beanTypes(Environment.class, EnvironmentBuilderFactory.class);
     }
 
     /**

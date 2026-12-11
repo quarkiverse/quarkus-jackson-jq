@@ -48,7 +48,7 @@ class JacksonJqLoaderTest {
     }
 
     /**
-     * Ensures that the JacksonJQ environment works using any of the available injection alternatives.
+     * Ensures that the JacksonJQ environment works using any of the available alternatives.
      */
     @Test
     public void ensureEnvironmentExecutionTest() {
@@ -57,11 +57,30 @@ class JacksonJqLoaderTest {
                 .then()
                 .statusCode(200)
                 .extract().jsonPath();
-        assertThat(result.getObject("environmentSupplierResult", Boolean.class))
-                .withFailMessage("EnvironmentSupplier invocation did not return the expected value")
+        assertThat(result.getObject("environmentBuilderFactoryResult", Boolean.class))
+                .withFailMessage("EnvironmentBuilderFactory invocation did not return the expected value")
                 .isTrue();
         assertThat(result.getObject("environmentResult", Boolean.class))
                 .withFailMessage("Environment invocation did not return the expected value")
+                .isTrue();
+    }
+
+    /**
+     * Ensures that the builders created by the EnvironmentBuilderFactory can be customized independently.
+     */
+    @Test
+    public void customBuilderTest() {
+        JsonPath result = given().when()
+                .get("/jq/custom-builder")
+                .then()
+                .statusCode(200)
+                .extract().jsonPath();
+        assertThat(result.getString("customResult")).isEqualTo("custom");
+        assertThat(result.getBoolean("otherBuilderFails"))
+                .withFailMessage("The customization of a builder was visible in another builder")
+                .isTrue();
+        assertThat(result.getBoolean("injectedEnvironmentFails"))
+                .withFailMessage("The customization of a builder was visible in the injected Environment")
                 .isTrue();
     }
 }
